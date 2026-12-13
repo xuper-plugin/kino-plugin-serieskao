@@ -1,8 +1,8 @@
 {
   "id": "serieskao",
   "name": "SeriesKao",
-  "version": "0.3.15",
-  "apiVersion": 30,
+  "version": "0.3.16",
+  "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
   "description": "Series, anime, doramas y películas en español de serieskao.top: sección propia, géneros, búsqueda, episodios y varios servidores por título.",
@@ -198,6 +198,9 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "73085849bc09fdd3009dc5617ad6a8b6511261aacf5fdc34a958c59778f372180340c6ae334e4623dafe6aaf21aa4d32be7bdead42a4596659a301a90de0df0e"
-  }
+    "value": "db8be11e505c3f671c04aaab5c160d08639f0cf9fd9c5fd4a66434169ec1bc5e2cd74be956bf70b1ef95b7ae27af38da700d2d7cb4331a0a2ca3f8c575427f02"
+  },
+  "bundles": [
+    "xuper-plugin/kino-plugin-kino-resolver"
+  ]
 }
