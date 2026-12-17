@@ -76,7 +76,7 @@ export function parseTitle(html) {
   const seasons = [...bySeason.keys()].sort((a, b) => a - b).map((s) => ({ season: s, episodes: bySeason.get(s) }));
   return {
     title: text(t[1]), overview: desc ? text(desc[1]) : "", year: year ? Number(year[1]) : undefined, rating: rate ? Number(rate[1]) : undefined,
-    genres, poster: poster ? poster[1] : "", backdrop: back ? back[1] : "", seasons,
+    genres, poster: poster ? poster[1] : "", backdrop: back ? back[1] : "", seasons, imdb: imdbOf(parsePlayerId(h)),
   };
 }
 
@@ -85,6 +85,9 @@ export function parsePlayerId(html) {
   const m = /data-url="\/vidurl\/(tt\d+(?:-[0-9x]+)?)\/?"/.exec(String(html || "")) || /<iframe[^>]*src="\/vidurl\/(tt\d+(?:-[0-9x]+)?)\/?"/.exec(String(html || ""));
   return m ? m[1] : null;
 }
+
+/** The IMDb id at the start of a player id ("tt14466018-1x01" -> "tt14466018"); undefined when there is none. */
+export const imdbOf = (playerId) => { const m = /^(tt\d{7,10})(?:-|$)/.exec(String(playerId || "")); return m ? m[1] : undefined; };
 
 const SLUG = String.raw`[^/?#\s]+`;
 

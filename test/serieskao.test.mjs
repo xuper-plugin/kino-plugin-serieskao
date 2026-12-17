@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCards, parsePager, parseTitle, parsePlayerId, parseLatestEpisodes, hasEpisodes, pageOf } from "../src/serieskao.js";
+import { parseCards, parsePager, parseTitle, parsePlayerId, imdbOf, parseLatestEpisodes, hasEpisodes, pageOf } from "../src/serieskao.js";
 
 const CARD = (href, title, year, type, rating = "7.3") => `<article class="card">
    <a href="/${href}" class="card__link">
@@ -120,4 +120,13 @@ test("parseLatestEpisodes gives one card per series, with the site's own or a re
 test("hasEpisodes tells a series with episodes from one the site lists with none", () => {
   assert.equal(hasEpisodes('<a href="/serie/x/temporada/1/capitulo/1" class="episode-item">'), true);
   assert.equal(hasEpisodes("<section class=\"detail-hero\"></section>"), false);
+});
+
+test("imdbOf keeps the IMDb id of a player id and parseTitle carries it for a movie page", () => {
+  assert.equal(imdbOf("tt14466018-1x01"), "tt14466018");
+  assert.equal(imdbOf("tt31378509"), "tt31378509");
+  assert.equal(imdbOf(null), undefined);
+  assert.equal(imdbOf("abc"), undefined);
+  assert.equal(parseTitle(SERIES.replace("</section>", '<iframe id="player-iframe" src="/vidurl/tt31378509/"></iframe></section>')).imdb, "tt31378509");
+  assert.equal(parseTitle(SERIES).imdb, undefined); // a series page has no player: learned from its first episode
 });

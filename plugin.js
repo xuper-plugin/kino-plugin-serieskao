@@ -89,13 +89,18 @@ function parseTitle(html) {
     genres,
     poster: poster ? poster[1] : "",
     backdrop: back ? back[1] : "",
-    seasons
+    seasons,
+    imdb: imdbOf(parsePlayerId(h))
   };
 }
 function parsePlayerId(html) {
   const m = /data-url="\/vidurl\/(tt\d+(?:-[0-9x]+)?)\/?"/.exec(String(html || "")) || /<iframe[^>]*src="\/vidurl\/(tt\d+(?:-[0-9x]+)?)\/?"/.exec(String(html || ""));
   return m ? m[1] : null;
 }
+var imdbOf = (playerId) => {
+  const m = /^(tt\d{7,10})(?:-|$)/.exec(String(playerId || ""));
+  return m ? m[1] : void 0;
+};
 var SLUG = String.raw`[^/?#\s]+`;
 function pageOf(ref, site2 = DEFAULT_SITE) {
   let m = new RegExp(`^m:(${SLUG})$`).exec(ref);
@@ -245,7 +250,7 @@ function cardOf(item) {
   if (item.badges) out.badges = item.badges;
   if (item.rating !== void 0) out.rating = item.rating;
   if (item.year !== void 0) out.year = item.year;
-  if (item.ids && item.ids.tmdb) out.ids = { tmdb: item.ids.tmdb };
+  if (item.ids && (item.ids.tmdb || item.ids.imdb)) out.ids = item.ids;
   if (item.lang) out.lang = item.lang;
   if (item.adult === true) out.adult = true;
   return out;
@@ -1302,6 +1307,23 @@ var hash36 = (s) => {
   for (const ch of String(s)) h = (h * 33 ^ ch.codePointAt(0)) >>> 0;
   return h.toString(36);
 };
+var imdbKey = (code, slug) => "i:" + hash36(site()) + ":" + code + slug;
+function knownImdb(code, slug) {
+  try {
+    return imdbOf(kino.storage.get(imdbKey(code, slug)));
+  } catch (_) {
+    return void 0;
+  }
+}
+function learnImdb(code, slug, imdb) {
+  if (imdb) {
+    try {
+      kino.storage.set(imdbKey(code, slug), imdb, { ttlMs: 30 * 24 * 3600 * 1e3 });
+    } catch (_) {
+    }
+  }
+  return imdb;
+}
 var KIND_GENRE = { a: "Anime" };
 function toItem(card, genreName) {
   const item = {
@@ -1313,6 +1335,8 @@ function toItem(card, genreName) {
   if (card.poster) item.poster = card.poster;
   if (card.year) item.year = String(card.year);
   if (card.rating) item.rating = card.rating;
+  const imdb = knownImdb(card.code, card.slug);
+  if (imdb) item.ids = { imdb };
   const g = [KIND_GENRE[card.code], genreName].filter(Boolean);
   if (g.length) item.genres = g;
   return item;
@@ -1473,6 +1497,8 @@ async function details(ref) {
   const p = await titlePage("m", slug);
   if (!p) return null;
   const out = { overview: p.overview || void 0, genres: p.genres.length ? p.genres : void 0, poster: p.poster || void 0, backdrop: p.backdrop || void 0, year: p.year ? String(p.year) : void 0, rating: p.rating };
+  const imdb = learnImdb("m", slug, p.imdb) || knownImdb("m", slug);
+  if (imdb) out.ids = { imdb };
   for (const k of Object.keys(out)) if (out[k] === void 0) delete out[k];
   return out;
 }
@@ -1495,6 +1521,14 @@ async function episodes(ref) {
   const known = await knownEpisodes(p);
   const byKey = new Map((known || []).map((e) => [e.season + "x" + e.number, e]));
   const series = { title: p.title || void 0, poster: p.poster || void 0, backdrop: p.backdrop || void 0, overview: p.overview || void 0, genres: p.genres.length ? p.genres : void 0, year: p.year ? String(p.year) : void 0, rating: p.rating };
+  let imdb = knownImdb(code, slug);
+  if (!imdb) {
+    try {
+      imdb = learnImdb(code, slug, imdbOf(parsePlayerId(await getPage(pageOf(`e:${code}:${slug}:${list[0].season}:${list[0].number}`, site()), { Referer: site() + "/" }))));
+    } catch (_) {
+    }
+  }
+  if (imdb) series.ids = { imdb };
   for (const k of Object.keys(series)) if (series[k] === void 0) delete series[k];
   return {
     series,
@@ -1509,9 +1543,11 @@ async function episodes(ref) {
 }
 var LANG_NAME = { LAT: "lat", SUB: "sub", CAST: "cast", ESP: "cast" };
 var SERVER_NAME = { vidhide: "VidHide", streamwish: "StreamWish", voe: "VOE", filemoon: "Filemoon", mixdrop: "MixDrop", streamtape: "StreamTape" };
-async function serversOf2(pageUrl, req) {
+async function serversOf2(pageUrl, req, base) {
   const id = parsePlayerId(await getPage(pageUrl, { Referer: site() + "/" }));
   if (!id) return [];
+  const bm = /^(?:m:(.+)|e:([sa]):([^:]+):\d+:\d+)$/.exec(base || "");
+  if (bm) learnImdb(bm[1] ? "m" : bm[2], bm[1] || bm[3], imdbOf(id));
   const rows = (await servers(kino, req, id, `${site()}/vidurl/${id}/`)).filter((s) => s.url);
   let pref = "lat";
   try {
@@ -1590,7 +1626,7 @@ async function resolve(ref) {
   if (!pageUrl) throw kino.error("not_found", "unknown ref: " + ref);
   if (!await resolverInstalled()) throw kino.error("unavailable", "resolver missing", { userMessage: t("needResolver") });
   const req = makeReq(kino, { deadline: Date.now() + RESOLVE_MS });
-  const servers2 = await serversOf2(pageUrl, req);
+  const servers2 = await serversOf2(pageUrl, req, base);
   if (!servers2.length) throw kino.error("not_found", "no servers on " + pageUrl, { userMessage: t("noStreams") });
   const budget = { captures: MAX_CAPTURES };
   const deliver = (i, out) => {

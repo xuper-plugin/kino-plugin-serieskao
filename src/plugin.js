@@ -4,7 +4,7 @@
 // A title's player is Embed69's: its page lists, per language, the hosts that carry the title. Those are opened here: VidHide and StreamWish with plain
 // requests (./extractors), VOE with plain requests too and, when its host cannot be reached, through the hidden browser.
 
-import { DEFAULT_SITE, GENRES, SEGMENT, parseCards, parsePager, parseTitle, parsePlayerId, parseLatestEpisodes, hasEpisodes, pageOf } from "./serieskao.js";
+import { DEFAULT_SITE, GENRES, SEGMENT, parseCards, parsePager, parseTitle, parsePlayerId, imdbOf, parseLatestEpisodes, hasEpisodes, pageOf } from "./serieskao.js";
 import * as embed69 from "./embed69.js";
 import { makeReq, UA } from "./util/http.js";
 import { makeStandardScreen } from "./std/index.js";
@@ -94,6 +94,16 @@ async function cached(key, fn) {
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const hash36 = (s) => { let h = 5381; for (const ch of String(s)) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
 
+// The lists carry no ids; the player id (/vidurl/tt…/) of a title's page or episode names its IMDb id. Learned on open, remembered by title.
+const imdbKey = (code, slug) => "i:" + hash36(site()) + ":" + code + slug;
+function knownImdb(code, slug) {
+  try { return imdbOf(kino.storage.get(imdbKey(code, slug))); } catch (_) { return undefined; }
+}
+function learnImdb(code, slug, imdb) {
+  if (imdb) { try { kino.storage.set(imdbKey(code, slug), imdb, { ttlMs: 30 * 24 * 3600 * 1000 }); } catch (_) { /* only costs a refetch */ } }
+  return imdb;
+}
+
 const KIND_GENRE = { a: "Anime" };
 
 function toItem(card, genreName) {
@@ -104,6 +114,8 @@ function toItem(card, genreName) {
   if (card.poster) item.poster = card.poster;
   if (card.year) item.year = String(card.year);
   if (card.rating) item.rating = card.rating;
+  const imdb = knownImdb(card.code, card.slug);
+  if (imdb) item.ids = { imdb };
   const g = [KIND_GENRE[card.code], genreName].filter(Boolean);
   if (g.length) item.genres = g;
   return item;
@@ -263,6 +275,8 @@ export async function details(ref) {
   const p = await titlePage("m", slug);
   if (!p) return null;
   const out = { overview: p.overview || undefined, genres: p.genres.length ? p.genres : undefined, poster: p.poster || undefined, backdrop: p.backdrop || undefined, year: p.year ? String(p.year) : undefined, rating: p.rating };
+  const imdb = learnImdb("m", slug, p.imdb) || knownImdb("m", slug);
+  if (imdb) out.ids = { imdb };
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;
 }
@@ -286,6 +300,12 @@ export async function episodes(ref) {
   const known = await knownEpisodes(p);
   const byKey = new Map((known || []).map((e) => [e.season + "x" + e.number, e]));
   const series = { title: p.title || undefined, poster: p.poster || undefined, backdrop: p.backdrop || undefined, overview: p.overview || undefined, genres: p.genres.length ? p.genres : undefined, year: p.year ? String(p.year) : undefined, rating: p.rating };
+  // one cheap request per title the first time: its first episode's player page names the IMDb id
+  let imdb = knownImdb(code, slug);
+  if (!imdb) {
+    try { imdb = learnImdb(code, slug, imdbOf(parsePlayerId(await getPage(pageOf(`e:${code}:${slug}:${list[0].season}:${list[0].number}`, site()), { Referer: site() + "/" })))); } catch (_) { /* no id: the episodes still list */ }
+  }
+  if (imdb) series.ids = { imdb };
   for (const k of Object.keys(series)) if (series[k] === undefined) delete series[k];
   return {
     series,
@@ -305,9 +325,11 @@ const LANG_NAME = { LAT: "lat", SUB: "sub", CAST: "cast", ESP: "cast" };
 const SERVER_NAME = { vidhide: "VidHide", streamwish: "StreamWish", voe: "VOE", filemoon: "Filemoon", mixdrop: "MixDrop", streamtape: "StreamTape" };
 
 /** Every server of a title, in the order to try them: the preferred language first, then the ones opened with plain requests. */
-async function serversOf(pageUrl, req) {
+async function serversOf(pageUrl, req, base) {
   const id = parsePlayerId(await getPage(pageUrl, { Referer: site() + "/" }));
   if (!id) return [];
+  const bm = /^(?:m:(.+)|e:([sa]):([^:]+):\d+:\d+)$/.exec(base || "");
+  if (bm) learnImdb(bm[1] ? "m" : bm[2], bm[1] || bm[3], imdbOf(id));
   // Embed69's own page first; the site serves the very same page under /vidurl when Embed69 answers nothing
   const rows = (await embed69.servers(kino, req, id, `${site()}/vidurl/${id}/`)).filter((s) => s.url);
   let pref = "lat";
@@ -389,7 +411,7 @@ export async function resolve(ref) {
   if (!pageUrl) throw kino.error("not_found", "unknown ref: " + ref);
   if (!(await resolverInstalled())) throw kino.error("unavailable", "resolver missing", { userMessage: t("needResolver") });
   const req = makeReq(kino, { deadline: Date.now() + RESOLVE_MS });
-  const servers = await serversOf(pageUrl, req);
+  const servers = await serversOf(pageUrl, req, base);
   if (!servers.length) throw kino.error("not_found", "no servers on " + pageUrl, { userMessage: t("noStreams") });
   const budget = { captures: MAX_CAPTURES };
   const deliver = (i, out) => {
