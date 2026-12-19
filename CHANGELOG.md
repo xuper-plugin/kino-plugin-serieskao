@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Telegram (std 1.12.0), behind the owner's remote switch (xuper-plugin/kino-assets config.json, read on opening, kept 15 min): a welcome picture once per device (TV: QR to scan; phone: tap or Join) and a Telegram floating button on the home
+
 ## 0.3.15
 
 - The catalog door also lists a series' episodes, for the author's other plugins (std 1.10.1)
