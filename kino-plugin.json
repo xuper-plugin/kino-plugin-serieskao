@@ -1,7 +1,7 @@
 {
   "id": "serieskao",
   "name": "SeriesKao",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "apiVersion": 31,
   "entry": "plugin.js",
   "icon": "icon.png",
@@ -198,7 +198,7 @@
   },
   "signature": {
     "authorKey": "6693946bd5c56196960959c4b9665fad5094374bcb85ddb282f8bf762c835263",
-    "value": "6b1c8343b25e280e8f93dffbff246b20dd070ea6053934fb1f2f54eb50dccfbd3942cf99ac0328a3a1a12895bd293295dd13ce4c3113439bc013934961900603"
+    "value": "ad8ebb9c59f0557de4c4f96899e704a5fb25edaf1a40099d5b800dd37a6741dcfcb6615939991a010a0444bc230e3be0a1c1092515002eee91992b29af7f9709"
   },
   "bundles": [
     "xuper-plugin/kino-plugin-kino-resolver"

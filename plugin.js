@@ -667,8 +667,9 @@ var IMG_TV = "https://raw.githubusercontent.com/xuper-plugin/kino-assets/main/te
 var IMG_PHONE = "https://raw.githubusercontent.com/xuper-plugin/kino-assets/main/telegram/welcome-phone.jpg";
 var KEY2 = "tgSeen";
 var CFG_KEY = "tgConfig";
-var CFG_TTL_MS = 15 * 60 * 1e3;
-var CFG_TIMEOUT_MS = 4e3;
+var CFG_TTL_MS = 5 * 60 * 1e3;
+var CFG_TIMEOUT_MS = 8e3;
+var CFG_RETRY_MS = 60 * 1e3;
 var host = (k) => k || globalThis.kino;
 var isHttps = (s) => typeof s === "string" && s.length <= 2048 && /^https:\/\/[^\s/]+\.[^\s/]+\/\S*$/.test(s);
 var isTgUrl = (s) => isHttps(s) && (s.startsWith("https://t.me/") || s.startsWith("https://telegram.me/"));
@@ -700,7 +701,8 @@ var readCache = (k) => {
 async function tgLoad(k) {
   const now = Date.now();
   const kept2 = readCache(k);
-  if (kept2 && now - kept2.at >= 0 && now - kept2.at < CFG_TTL_MS) return tgParse(kept2.cfg);
+  if (kept2 && kept2.cfg && now - kept2.at >= 0 && now - kept2.at < CFG_TTL_MS) return tgParse(kept2.cfg);
+  if (kept2 && Number.isFinite(kept2.failAt) && now - kept2.failAt >= 0 && now - kept2.failAt < CFG_RETRY_MS) return kept2.cfg ? tgParse(kept2.cfg) : null;
   try {
     const r = await host(k).fetch(CONFIG_URL, { timeoutMs: CFG_TIMEOUT_MS });
     if (!r || !r.ok) throw new Error("config " + (r && r.status));
@@ -717,9 +719,9 @@ async function tgLoad(k) {
     }
     return cfg;
   } catch (_) {
-    const cfg = kept2 ? tgParse(kept2.cfg) : null;
+    const cfg = kept2 && kept2.cfg ? tgParse(kept2.cfg) : null;
     try {
-      host(k).storage.set(CFG_KEY, JSON.stringify({ at: now, cfg }));
+      host(k).storage.set(CFG_KEY, JSON.stringify({ at: kept2 && kept2.cfg ? kept2.at : 0, cfg, failAt: now }));
     } catch (_2) {
     }
     return cfg;
@@ -764,7 +766,8 @@ var tgOf = (ctx) => {
   const t2 = ctx && ctx.state && ctx.state.tg;
   return t2 && typeof t2 === "object" && isTgUrl(t2.url) && isHttps(t2.img) ? t2 : null;
 };
-var goUrl = (url) => ({ go: { url: { href: url, title: "Telegram" } } });
+var LINK_TITLE = { es: "Vas a salir al grupo de Telegram oficial de Kino", en: "You will go to Kino's official Telegram group" };
+var goUrl = (url, lang) => ({ go: { url: { href: url, title: lang === "en" ? LINK_TITLE.en : LINK_TITLE.es } } });
 var JOIN = { event: "tgJoin", arg: "join" };
 var CLOSE = { event: "tgJoin", arg: "close" };
 function tgWelcomeView(ctx) {
@@ -781,13 +784,25 @@ function tgWelcomeView(ctx) {
   };
   const picture = tv ? { ...image, maxWidth: 560 } : { type: "Card", key: "tgWelcomeCard", flush: true, maxWidth: 400, onTap: JOIN, children: [image] };
   const close = {
-    type: tv ? "ElevatedButton" : "TextButton",
+    type: tv ? "ElevatedButton" : "Button",
+    ...tv ? {} : { variant: "secondary" },
     key: "tgClose",
-    labelText: "Cerrar",
-    labelTextEn: "Close",
+    icon: "arrow_forward",
+    labelText: "Continuar",
+    labelTextEn: "Continue",
     onPressed: CLOSE,
     ...tv ? { autofocus: true } : {}
   };
+  const corner = {
+    type: "IconButton",
+    key: "tgCloseX",
+    icon: "close",
+    labelText: "Cerrar",
+    labelTextEn: "Close",
+    onPressed: CLOSE,
+    positioned: { top: 8, right: 8 }
+  };
+  const framed = { type: "Stack", key: "tgWelcomeFrame", children: [picture, corner] };
   const buttons = tv ? [close] : [{ type: "ElevatedButton", key: "tgJoinButton", icon: "send", labelText: "Unirme", labelTextEn: "Join", onPressed: JOIN }, close];
   return { type: "SingleChildScrollView", key: "tgWelcome", flex: 1, children: [{
     type: "Column",
@@ -796,14 +811,14 @@ function tgWelcomeView(ctx) {
     gap: 16,
     crossAxisAlignment: "center",
     children: [
-      picture,
+      framed,
       { type: "Row", key: "tgWelcomeButtons", gap: 12, mainAxisAlignment: "center", children: buttons }
     ]
   }] };
 }
 function tgFab(ctx) {
   const t2 = tgOf(ctx);
-  return { type: "FloatingActionButton", key: "tgFab", icon: "send", labelText: "Telegram", labelTextEn: "Telegram", onPressed: goUrl(t2 ? t2.url : TG_URL) };
+  return { type: "FloatingActionButton", key: "tgFab", icon: "send", labelText: "Telegram", labelTextEn: "Telegram", onPressed: goUrl(t2 ? t2.url : TG_URL, ctx && ctx.lang) };
 }
 function tgHandle(event, k) {
   const name = event && (event.name != null ? event.name : event.event);
@@ -811,12 +826,12 @@ function tgHandle(event, k) {
   const t2 = tgOf(event);
   if (!t2) return null;
   const closing = event.arg === "close";
-  if (!closing && !t2.welcome) return goUrl(t2.url);
+  if (!closing && !t2.welcome) return goUrl(t2.url, event.lang);
   const kept2 = readCache(k);
   const cfg = kept2 && tgParse(kept2.cfg);
   if (cfg) tgMarkWelcomed(cfg.welcomeVersion, k);
   const state = { state: { tg: { ...t2, welcome: false } } };
-  return closing ? state : { ...goUrl(t2.url), ...state };
+  return closing ? state : { ...goUrl(t2.url, event.lang), ...state };
 }
 function tgDecorate(tree, ctx) {
   const t2 = tgOf(ctx);

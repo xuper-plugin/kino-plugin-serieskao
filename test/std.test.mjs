@@ -857,7 +857,7 @@ test("telegram: the welcome replaces the home (bar and timer kept, no FAB); afte
   assert.equal(after.body.key, "page", "the home is back");
   assert.equal(after.floatingActionButton.icon, "send");
   assert.equal(after.floatingActionButton.labelText, "Telegram");
-  assert.deepEqual(after.floatingActionButton.onPressed, { go: { url: { href: TG, title: "Telegram" } } });
+  assert.deepEqual(after.floatingActionButton.onPressed, { go: { url: { href: TG, title: "Vas a salir al grupo de Telegram oficial de Kino" } } });
   const settings = await s.screen({ state: a.state, route: { name: "settings" }, device: "phone", installed });
   const gate = await s.screen({ state: a.state, device: "phone", installed: {} });
   for (const t of [settings, gate]) assert.ok(!isWelcome(t) && !nodes(t).some((n) => n.type === "FloatingActionButton"));
@@ -883,12 +883,15 @@ test("telegram: TV shows the 16:9 picture with only Close, focused; the phone th
   const tvImg = nodes(tv).find((n) => n.type === "Image");
   assert.deepEqual([tvImg.url, tvImg.aspect, tvImg.fit], [IMG_TV, "16:9", "contain"]);
   assert.ok(!nodes(tv).some((n) => n.onTap), "nothing to press on a TV but Close");
-  assert.deepEqual(buttonsOf(tv), [["Cerrar", "Close", CLOSE, true]]);
+  // The corner X and the Close button both close (owner: joining is optional); Close takes the focus.
+  assert.deepEqual(buttonsOf(tv), [["Cerrar", "Close", CLOSE, false], ["Continuar", "Continue", CLOSE, true]]);
+  assert.deepEqual(nodes(tv).find((n) => n.key === "tgCloseX").positioned, { top: 8, right: 8 }, "the X sits in the top right corner");
   const phone = await view("phone");
   const phImg = nodes(phone).find((n) => n.type === "Image");
   assert.deepEqual([phImg.url, phImg.aspect, phImg.fit], [IMG_PHONE, "3:4", "contain"]);
   assert.deepEqual(nodes(phone).find((n) => n.key === "tgWelcomeCard").onTap, JOIN, "a tap on the picture joins");
-  assert.deepEqual(buttonsOf(phone), [["Unirme", "Join", JOIN, false], ["Cerrar", "Close", CLOSE, false]]);
+  assert.deepEqual(buttonsOf(phone), [["Cerrar", "Close", CLOSE, false], ["Unirme", "Join", JOIN, false], ["Continuar", "Continue", CLOSE, false]]);
+  assert.equal(nodes(phone).find((n) => n.key === "tgClose").variant, "secondary", "Close is a full button, not a text link");
 });
 
 test("telegram: tgJoin join opens the link and marks a showing welcome seen; the FAB's link leaves the mark alone", async () => {
@@ -896,13 +899,13 @@ test("telegram: tgJoin join opens the link and marks a showing welcome seen; the
   const s = tgMake(k);
   const a = await opened(s);
   const j = await s.screenEvent({ name: "tgJoin", arg: "join", state: a.state });
-  assert.deepEqual(j, { go: { url: { href: TG, title: "Telegram" } }, state: { tg: { ...a.state.tg, welcome: false } } });
+  assert.deepEqual(j, { go: { url: { href: TG, title: "Vas a salir al grupo de Telegram oficial de Kino" } }, state: { tg: { ...a.state.tg, welcome: false } } });
   assert.equal(JSON.parse(k.storage.get("tgSeen")).v, 1, "seen on Join");
   // no arg, welcome not showing: only the link, nothing marked
   const k2 = tgKino({ ...ON, welcome: false });
   const s2 = tgMake(k2);
   const b = await opened(s2);
-  assert.deepEqual(await s2.screenEvent({ name: "tgJoin", state: b.state }), { go: { url: { href: TG, title: "Telegram" } } });
+  assert.deepEqual(await s2.screenEvent({ name: "tgJoin", state: b.state }), { go: { url: { href: TG, title: "Vas a salir al grupo de Telegram oficial de Kino" } } });
   assert.equal(k2.storage.get("tgWelcome"), null);
   assert.equal(await s.screenEvent({ name: "tgJoin", state: {} }), null, "no switch read: nothing");
 });
@@ -919,4 +922,31 @@ test("telegram: Kino keeps every tree and answer (welcome, home with FAB, tgJoin
     }
     for (const ans of [j, c, o]) assert.deepEqual(kit.checkScreenAnswer(fold(ans), lang, {}).dropped, [], device + "/" + lang);
   }
+});
+
+
+test("telegram: a failed switch read is tried again a minute later, keeping the last good copy meanwhile", async () => {
+  const { tgLoad, CFG_KEY, CFG_RETRY_MS } = await import("../src/std/telegram.js");
+  const store = new Map();
+  let calls = 0, ok = true;
+  const good = { telegram: { enabled: true, welcome: true, button: true, welcomeVersion: 1, url: "https://t.me/Kinoapptv",
+    imageTv: "https://x.test/tv.jpg", imagePhone: "https://x.test/p.jpg", exclude: [] } };
+  const k = { storage: { get: (key) => store.get(key) ?? null, set: (key, v) => store.set(key, v) },
+    fetch: async () => { calls++; if (!ok) throw new Error("timeout"); return { ok: true, status: 200, text: async () => JSON.stringify(good) }; } };
+  const realNow = Date.now;
+  let t = 1_000_000;
+  Date.now = () => t;
+  try {
+    assert.equal((await tgLoad(k)).button, true, "first read");
+    t += 16 * 60 * 1000; ok = false;
+    assert.equal((await tgLoad(k)).button, true, "the read fails: the last good copy");
+    assert.equal(calls, 2);
+    t += 30 * 1000;
+    assert.equal((await tgLoad(k)).button, true, "within a minute: no new read");
+    assert.equal(calls, 2);
+    t += CFG_RETRY_MS; ok = true;
+    assert.equal((await tgLoad(k)).button, true);
+    assert.equal(calls, 3, "a minute later it asks again");
+    assert.ok(!("failAt" in JSON.parse(store.get(CFG_KEY))), "a good read clears the failure");
+  } finally { Date.now = realNow; }
 });

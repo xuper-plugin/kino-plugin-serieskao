@@ -19,8 +19,9 @@ export const IMG_PHONE = "https://raw.githubusercontent.com/xuper-plugin/kino-as
 export const KEY = "tgSeen"; // 1.2.0: not "tgWelcome", which 1.1.0 marked at open even when Kino dropped the pop-up
 /** kino.storage key of the last config read: JSON `{ at, cfg }` (cfg null: read but switched off or not valid). */
 export const CFG_KEY = "tgConfig";
-export const CFG_TTL_MS = 15 * 60 * 1000;
-export const CFG_TIMEOUT_MS = 4000;
+export const CFG_TTL_MS = 5 * 60 * 1000; // a change to the switch reaches people within ~10 min (GitHub raw ~5 + this)
+export const CFG_TIMEOUT_MS = 8000; // mobile data on a first connection can take a few seconds
+export const CFG_RETRY_MS = 60 * 1000; // after a failed read, try again a minute later (not 15: one bad moment must not hide it for long)
 
 // `k` defaults to the runtime's global `kino`; std passes its own (tests give a fake one).
 const host = (k) => k || globalThis.kino;
@@ -53,7 +54,9 @@ const readCache = (k) => {
 export async function tgLoad(k) {
   const now = Date.now();
   const kept = readCache(k);
-  if (kept && now - kept.at >= 0 && now - kept.at < CFG_TTL_MS) return tgParse(kept.cfg);
+  if (kept && kept.cfg && now - kept.at >= 0 && now - kept.at < CFG_TTL_MS) return tgParse(kept.cfg);
+  // A read failed a moment ago: the last good copy (none: off) without waiting on the network again.
+  if (kept && Number.isFinite(kept.failAt) && now - kept.failAt >= 0 && now - kept.failAt < CFG_RETRY_MS) return kept.cfg ? tgParse(kept.cfg) : null;
   try {
     const r = await host(k).fetch(CONFIG_URL, { timeoutMs: CFG_TIMEOUT_MS });
     if (!r || !r.ok) throw new Error("config " + (r && r.status));
@@ -63,9 +66,9 @@ export async function tgLoad(k) {
     try { host(k).storage.set(CFG_KEY, JSON.stringify({ at: now, cfg })); } catch (_) { /* full storage: asked again next time */ }
     return cfg;
   } catch (_) {
-    // The last copy (none: off), kept again for the next 15 minutes: a blocked or slow host does not cost every opening 4 s.
-    const cfg = kept ? tgParse(kept.cfg) : null;
-    try { host(k).storage.set(CFG_KEY, JSON.stringify({ at: now, cfg })); } catch (_) { /* full storage */ }
+    // The last good copy (none: off), its age kept, so the next opening after CFG_RETRY_MS asks again.
+    const cfg = kept && kept.cfg ? tgParse(kept.cfg) : null;
+    try { host(k).storage.set(CFG_KEY, JSON.stringify({ at: kept && kept.cfg ? kept.at : 0, cfg, failAt: now })); } catch (_) { /* full storage */ }
     return cfg;
   }
 }
@@ -116,7 +119,9 @@ const tgOf = (ctx) => {
   const t = ctx && ctx.state && ctx.state.tg;
   return t && typeof t === "object" && isTgUrl(t.url) && isHttps(t.img) ? t : null;
 };
-const goUrl = (url) => ({ go: { url: { href: url, title: "Telegram" } } });
+// Kino's own «Abrir un enlace» sheet shows this under «Texto del plugin:» (at most 60 characters): say where the person goes.
+const LINK_TITLE = { es: "Vas a salir al grupo de Telegram oficial de Kino", en: "You will go to Kino's official Telegram group" };
+const goUrl = (url, lang) => ({ go: { url: { href: url, title: lang === "en" ? LINK_TITLE.en : LINK_TITLE.es } } });
 const JOIN = { event: "tgJoin", arg: "join" };
 const CLOSE = { event: "tgJoin", arg: "close" };
 
@@ -131,18 +136,23 @@ export function tgWelcomeView(ctx) {
   const image = { type: "Image", key: "tgWelcomeImage", url: t ? t.img : tv ? IMG_TV : IMG_PHONE, aspect: tv ? "16:9" : "3:4", fit: "contain",
     alt: "Únete a Kino en Telegram", altEn: "Join Kino on Telegram" };
   const picture = tv ? { ...image, maxWidth: 560 } : { type: "Card", key: "tgWelcomeCard", flush: true, maxWidth: 400, onTap: JOIN, children: [image] };
-  const close = { type: tv ? "ElevatedButton" : "TextButton", key: "tgClose", labelText: "Cerrar", labelTextEn: "Close", onPressed: CLOSE,
-    ...(tv ? { autofocus: true } : {}) };
+  // Joining is optional: Close is a full button as visible as Join (owner, 2026-12-19), plus the usual X in the top right corner.
+  // "Continuar", not "Cerrar": it goes on into the plugin, so nobody reads it as closing the plugin (owner, 2026-12-19).
+  const close = { type: tv ? "ElevatedButton" : "Button", ...(tv ? {} : { variant: "secondary" }), key: "tgClose", icon: "arrow_forward",
+    labelText: "Continuar", labelTextEn: "Continue", onPressed: CLOSE, ...(tv ? { autofocus: true } : {}) };
+  const corner = { type: "IconButton", key: "tgCloseX", icon: "close", labelText: "Cerrar", labelTextEn: "Close", onPressed: CLOSE,
+    positioned: { top: 8, right: 8 } };
+  const framed = { type: "Stack", key: "tgWelcomeFrame", children: [picture, corner] };
   const buttons = tv ? [close] : [{ type: "ElevatedButton", key: "tgJoinButton", icon: "send", labelText: "Unirme", labelTextEn: "Join", onPressed: JOIN }, close];
   return { type: "SingleChildScrollView", key: "tgWelcome", flex: 1, children: [{ type: "Column", key: "tgWelcomeColumn",
     padding: { compact: 16, expanded: 24 }, gap: 16, crossAxisAlignment: "center", children: [
-      picture, { type: "Row", key: "tgWelcomeButtons", gap: 12, mainAxisAlignment: "center", children: buttons }] }] };
+      framed, { type: "Row", key: "tgWelcomeButtons", gap: 12, mainAxisAlignment: "center", children: buttons }] }] };
 }
 
 /** The floating "Telegram" button of the home: Kino's own link sheet (a QR on a TV), no plugin call. */
 export function tgFab(ctx) {
   const t = tgOf(ctx);
-  return { type: "FloatingActionButton", key: "tgFab", icon: "send", labelText: "Telegram", labelTextEn: "Telegram", onPressed: goUrl(t ? t.url : TG_URL) };
+  return { type: "FloatingActionButton", key: "tgFab", icon: "send", labelText: "Telegram", labelTextEn: "Telegram", onPressed: goUrl(t ? t.url : TG_URL, ctx && ctx.lang) };
 }
 
 /**
@@ -156,12 +166,12 @@ export function tgHandle(event, k) {
   const t = tgOf(event);
   if (!t) return null;
   const closing = event.arg === "close";
-  if (!closing && !t.welcome) return goUrl(t.url);
+  if (!closing && !t.welcome) return goUrl(t.url, event.lang);
   const kept = readCache(k);
   const cfg = kept && tgParse(kept.cfg);
   if (cfg) tgMarkWelcomed(cfg.welcomeVersion, k);
   const state = { state: { tg: { ...t, welcome: false } } };
-  return closing ? state : { ...goUrl(t.url), ...state };
+  return closing ? state : { ...goUrl(t.url, event.lang), ...state };
 }
 
 /**

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Telegram welcome: «Continuar» button as visible as «Unirme», an X in the top right corner, Kino's link sheet says «Vas a salir al grupo de Telegram oficial de Kino», the switch is kept 5 minutes and retried a minute after a failed read (telegram module as in DoramasYT Plus 0.8.6).
+
 ## 0.5.0
 
 - The Telegram welcome now shows on phones (std 1.12.1, telegram 1.2.0): drawn in place of the home instead of a pop-up that Kino dropped when the background loading redrew the screen; marked seen on Close or Join
