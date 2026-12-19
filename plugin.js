@@ -250,7 +250,7 @@ function cardOf(item) {
   if (item.badges) out.badges = item.badges;
   if (item.rating !== void 0) out.rating = item.rating;
   if (item.year !== void 0) out.year = item.year;
-  if (item.ids && item.ids.tmdb) out.ids = { tmdb: item.ids.tmdb };
+  if (item.ids && (item.ids.tmdb || item.ids.imdb)) out.ids = item.ids;
   if (item.lang) out.lang = item.lang;
   if (item.adult === true) out.adult = true;
   return out;
