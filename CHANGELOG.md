@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- The Telegram welcome now shows on phones (std 1.12.1, telegram 1.2.0): drawn in place of the home instead of a pop-up that Kino dropped when the background loading redrew the screen; marked seen on Close or Join
+
 ## 0.4.0
 
 - Telegram (std 1.12.0), behind the owner's remote switch (xuper-plugin/kino-assets config.json, read on opening, kept 15 min): a welcome picture once per device (TV: QR to scan; phone: tap or Join) and a Telegram floating button on the home
