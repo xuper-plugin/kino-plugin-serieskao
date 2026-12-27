@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- On the TV, the Telegram welcome sits in the middle of the screen and the floating Telegram button no longer shows
+
 ## 0.6.0
 
 - Telegram welcome: «Continuar» button as visible as «Unirme», an X in the top right corner, Kino's link sheet says «Vas a salir al grupo de Telegram oficial de Kino», the switch is kept 5 minutes and retried a minute after a failed read (telegram module as in DoramasYT Plus 0.8.6).
