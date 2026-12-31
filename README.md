@@ -8,35 +8,34 @@ Plugin de [Kino](https://github.com/kinotvapp/kino-light) para ver **series, ani
 
 ## Instalar
 
-En Kino: **Ajustes ▸ Plugins ▸ Agregar**, y pega:
+En Kino: **Plugins ▸ Agregar plugins ▸ +** (en la TV, **Ajustes ▸ Plugins ▸ +**), y pega:
 
 ```
 xuper-plugin/kino-plugin-serieskao
 ```
 
-Kino pide dos permisos en rojo: *abrir páginas web ocultas para encontrar el video* y *reproducir video desde cualquier servidor que
-indique*. Hacen falta para VOE, que arma su dirección con JavaScript, y para las direcciones de video que cambian de dominio.
+Necesita el plugin **Kino Resolver** (`xuper-plugin/kino-plugin-kino-resolver`), que abre los servidores de video: mientras falte,
+la pantalla muestra el botón para instalarlo y no reproduce nada.
+
+Kino pide tres permisos en rojo: *abrir páginas web ocultas para encontrar el video*, *reproducir video desde cualquier servidor que
+indique* y *conectarse a cualquier servidor público* (solo https, nunca tu red local). Hacen falta para VOE, que arma su dirección con JavaScript, y para las direcciones de video que cambian de dominio.
 
 ## Qué trae
 
-- **Una sección propia** («SeriesKao») con cinco pestañas —*Novedades*, *Series*, *Películas*, *Anime* y *Doramas*— y un destacado.
+- **Una pantalla propia** (se abre desde el botón **Plugins**) con tres pestañas —*Inicio*, *Películas* y *Series*— y un destacado.
 - **Inicio** con series, películas y anime recientes, doramas, y series y películas populares.
 - **Categorías**: los 19 géneros del sitio, cada uno con su lista por páginas.
 - **Búsqueda** (también dentro de una lista), **ficha** con sinopsis, géneros y nota, **temporadas y episodios**, y **descarga**.
   Si Kino conoce la serie por su título, los episodios traen también su imagen y su sinopsis.
-- **Ajustes ▸ SeriesKao**: idioma preferido (latino, castellano o subtitulado) y vaciar la caché.
+- **Ajustes ▸ SeriesKao**: dirección del sitio (por si cambia), idioma preferido (latino, castellano o subtitulado) y vaciar la caché.
 - Las carátulas son las de TMDB que usa el sitio.
 
 ## Servidores
 
 La página de cada capítulo o película lleva el reproductor de **Embed69** (la ruta `/vidurl/<imdb>[-<t>x<ee>]` del sitio). Su página lista, por
 idioma, los servidores que tienen el título, con los enlaces cifrados (AES-256-CBC) con una clave que sale de una pequeña prueba de trabajo que
-la propia página describe. Kino abre el primero que funcione y deja los demás en el menú **Servidor** del reproductor:
-
-| Servidor | Cómo se abre |
-| --- | --- |
-| StreamWish y VidHide | peticiones normales, sin navegador |
-| VOE | peticiones normales y, si su servidor no se alcanza, el navegador oculto de Kino (`kino.browser`) |
+la propia página describe. Los abre Kino Resolver y, si no puede con uno, Kino lo intenta en un navegador oculto. Suena el primero que funcione
+y los demás quedan en el menú **Servidor** del reproductor.
 
 Se pide primero a `embed69.org` y, si no contesta nada, la misma página que el sitio sirve en `/vidurl`.
 
